@@ -3,7 +3,7 @@
 Código versionado em `site/` dentro do repositório `gestarlink/gestarlink`. A raiz e o README do perfil permanecem preservados.
 
 ## Status
-O código está no GitHub e os testes automáticos são executados a cada alteração. A publicação em `gestarlink.com` requer as credenciais da Cloudflare salvas como segredos no GitHub e uma execução manual do workflow em Preview.
+O código está no GitHub. Cada push em `main` valida e publica no Preview; a produção em `gestarlink.com` exige uma execução manual do workflow selecionando `production`.
 
 ## O que está implementado
 - Site comercial responsivo PT/EN/ES e apresentação de serviços.
@@ -25,11 +25,11 @@ O código está no GitHub e os testes automáticos são executados a cada altera
 4. Valide `https://preview.gestarlink.pages.dev/`, o chat e o painel. O site oficial não será substituído por um deploy de preview.
 5. Somente depois de validar o funcionamento completo, execute o workflow escolhendo **production**. Ele usa o D1 de produção.
 
-Nunca coloque valores secretos no repositório. O workflow não tem gatilho automático para deploy: atualizações de código executam apenas os testes. A implantação é manual para proteger a versão atual.
+Nunca coloque valores secretos no repositório. Cada push em `main` publica no Preview após a validação. A versão oficial só é atualizada quando o workflow é executado manualmente com `production`.
 
 ## Radar comercial em /dashboard
 
-O dashboard usa a autenticação administrativa existente e um banco D1 próprio para a prospecção. A IA gera texto original a partir de informações cuja fonte foi confirmada como manual, fornecida pelo negócio ou licenciada para uso comercial. Links de demonstração expiram após sete dias e exibem aviso de que não são páginas oficiais. O envio de e-mail abre o cliente de e-mail do operador; o link de WhatsApp só aparece após registro de autorização.
+O dashboard usa a autenticação administrativa existente e tabelas próprias de prospecção no D1 GestarLink, separado do CRM pelo nome das tabelas. A IA gera texto original a partir de informações cuja fonte foi confirmada como manual, fornecida pelo negócio ou licenciada para uso comercial. Links de demonstração expiram após sete dias e exibem aviso de que não são páginas oficiais. O envio de e-mail abre o cliente de e-mail do operador; o link de WhatsApp só aparece após registro de autorização.
 
 O painel pode consultar a Places Aggregate API para exibir contagens por região e categoria, sem salvar a resposta nem listar empresas. O funil e a IA usam apenas registros inseridos manualmente, fornecidos pelo próprio negócio ou obtidos de uma fonte licenciada; não recebem conteúdo individual do Google Maps.
 
