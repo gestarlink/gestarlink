@@ -1,4 +1,4 @@
-name: GestarLink Radar • Cloudflare preview
+name: GestarLink Radar • build preview
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  deploy-preview:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,73 +32,8 @@ jobs:
         working-directory: tracking
         run: npm run build
 
-      - name: Verificar credenciais Cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Conferir funções e Worker de estado
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Configure CLOUDFLARE_API_TOKEN nos secrets do GitHub Actions"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Configure CLOUDFLARE_ACCOUNT_ID nos secrets do GitHub Actions"; exit 1; }
-
-      - name: Criar ou localizar banco D1 exclusivo
-        id: database
-        working-directory: tracking
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          DATABASE_NAME="gestarlink-tracking-preview"
-          DATABASE_ID="$(npx wrangler d1 list --json | jq -r --arg name "$DATABASE_NAME" '[.[] | select(.name == $name) | .uuid][0] // empty')"
-          if [ -z "$DATABASE_ID" ]; then
-            RESPONSE="$(curl --fail --silent --show-error \
-              -X POST \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "$(jq -nc --arg name "$DATABASE_NAME" '{name:$name}')" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")"
-            DATABASE_ID="$(printf '%s' "$RESPONSE" | jq -er '.result.uuid')"
-          fi
-          echo "database_name=$DATABASE_NAME" >> "$GITHUB_OUTPUT"
-          echo "database_id=$DATABASE_ID" >> "$GITHUB_OUTPUT"
-
-      - name: Configurar Worker e base D1
-        working-directory: tracking
-        env:
-          DATABASE_NAME: ${{ steps.database.outputs.database_name }}
-          DATABASE_ID: ${{ steps.database.outputs.database_id }}
-        run: |
-          cat > wrangler.toml <<EOF
-          name = "gestarlink-tracking-preview"
-          main = "src/worker.js"
-          compatibility_date = "2026-12-11"
-          workers_dev = true
-
-          [assets]
-          directory = "./dist"
-          binding = "ASSETS"
-          not_found_handling = "single-page-application"
-          run_worker_first = ["/api/*"]
-
-          [[d1_databases]]
-          binding = "DB"
-          database_name = "$DATABASE_NAME"
-          database_id = "$DATABASE_ID"
-
-          [triggers]
-          crons = ["*/15 * * * *"]
-          EOF
-
-      - name: Aplicar estrutura D1
-        working-directory: tracking
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 execute gestarlink-tracking-preview --remote --file=./migrations/0001_sessions.sql
-
-      - name: Publicar prévia independente
-        working-directory: tracking
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+          test -f tracking/dist/index.html
+          test -f 'tracking/functions/api/[[path]].js'
+          test -f tracking/state-worker/index.js

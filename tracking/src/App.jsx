@@ -63,7 +63,9 @@ function App() {
   );
   const live = Boolean(position && (demo || (!stale && session && session.status === "active")));
   const terminal = session && ["expired", "invalid", "ended"].includes(session.status);
-  const inviteLink = owner && origin ? origin + "/#convite=" + owner.viewerToken : "";
+  const inviteLink = owner && origin
+    ? origin + "/#convite=" + owner.viewerToken + "&sessao=" + owner.sessionId
+    : "";
   const remainingMinutes = session && session.expiresAt
     ? Math.min(240, Math.max(0, Math.ceil((Date.parse(session.expiresAt) - now) / 60000)))
     : 0;
@@ -122,17 +124,19 @@ function App() {
 
   function join(event) {
     event.preventDefault();
-    const token = getInviteToken(inviteInput);
-    if (!token) {
+    const invite = getInviteToken(inviteInput);
+    if (!invite) {
       radar.setError("Cole um convite válido do GestarLink Radar.");
       return;
     }
     radar.setError("");
-    radar.setViewer(token);
+    radar.setViewer(invite.token);
+    radar.setViewerSessionId(invite.sessionId);
   }
 
   function useAnotherInvite() {
     radar.setViewer("");
+    radar.setViewerSessionId("");
     setInviteInput("");
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }

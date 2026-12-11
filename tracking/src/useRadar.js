@@ -28,11 +28,12 @@ function currentPosition() {
 
 function getInviteToken(value) {
   const text = value.trim();
-  if (TOKEN_RE.test(text)) return text;
   try {
     const url = new URL(text);
-    const token = new URLSearchParams(url.hash.slice(1)).get("convite");
-    return token && TOKEN_RE.test(token) ? token : null;
+    const invite = new URLSearchParams(url.hash.slice(1));
+    const token = invite.get("convite");
+    const sessionId = invite.get("sessao");
+    return token && TOKEN_RE.test(token) && sessionId ? { token, sessionId } : null;
   } catch {
     return null;
   }
@@ -60,7 +61,7 @@ function shouldSend(previous, next, now) {
 function readOwnerStorage() {
   try {
     const value = JSON.parse(localStorage.getItem(OWNER_STORAGE) || "null");
-    if (value && TOKEN_RE.test(value.ownerToken) && TOKEN_RE.test(value.viewerToken)) return value;
+    if (value && TOKEN_RE.test(value.ownerToken) && TOKEN_RE.test(value.viewerToken) && value.sessionId) return value;
   } catch {
     // Storage may be unavailable in private browsing.
   }
@@ -71,6 +72,7 @@ export function useRadar() {
   const [mode, setMode] = useState("share");
   const [owner, setOwner] = useState(null);
   const [viewer, setViewer] = useState("");
+  const [viewerSessionId, setViewerSessionId] = useState("");
   const [session, setSession] = useState(null);
   const [position, setPosition] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -85,9 +87,12 @@ export function useRadar() {
   const actionVersion = useRef(0);
 
   useEffect(() => {
-    const token = new URLSearchParams(window.location.hash.slice(1)).get("convite");
-    if (token && TOKEN_RE.test(token)) {
+    const invite = new URLSearchParams(window.location.hash.slice(1));
+    const token = invite.get("convite");
+    const sessionId = invite.get("sessao");
+    if (token && TOKEN_RE.test(token) && sessionId) {
       setViewer(token);
+      setViewerSessionId(sessionId);
       setMode("follow");
     } else {
       setOwner(readOwnerStorage());
@@ -118,6 +123,7 @@ export function useRadar() {
       try {
         const result = await postApi("/api/sessions/read", {
           token,
+          sessionId: mode === "share" ? owner.sessionId : viewerSessionId,
           role: mode === "share" ? "owner" : "viewer",
         });
         if (disposed) return;
@@ -150,7 +156,7 @@ export function useRadar() {
       disposed = true;
       window.clearTimeout(timer);
     };
-  }, [mode, viewer, owner]);
+  }, [mode, viewer, viewerSessionId, owner]);
 
   useEffect(() => {
     if (mode !== "demo") return undefined;
@@ -187,6 +193,7 @@ export function useRadar() {
       try {
         const result = await postApi("/api/sessions/update", {
           token: ownerToken,
+          sessionId: owner.sessionId,
           action: "position",
           position: fix,
         });
@@ -232,7 +239,7 @@ export function useRadar() {
       navigator.geolocation.clearWatch(watch);
       window.clearInterval(heartbeat);
     };
-  }, [ownerToken, wantGps, mode, sessionStatus]);
+  }, [ownerToken, owner && owner.sessionId, wantGps, mode, sessionStatus]);
 
   useEffect(() => {
     if (!wantGps || mode !== "share" || sessionStatus !== "active" || !("wakeLock" in navigator)) return undefined;
@@ -264,7 +271,7 @@ export function useRadar() {
     try {
       const fix = await currentPosition();
       const created = await postApi("/api/sessions", {});
-      const credentials = { ownerToken: created.ownerToken, viewerToken: created.viewerToken };
+      const credentials = { ownerToken: created.ownerToken, viewerToken: created.viewerToken, sessionId: created.sessionId };
       try {
         localStorage.setItem(OWNER_STORAGE, JSON.stringify(credentials));
       } catch {
@@ -291,7 +298,7 @@ export function useRadar() {
     actionVersion.current += 1;
     if (action !== "resume") setWantGps(false);
     try {
-      const result = await postApi("/api/sessions/update", { token: owner.ownerToken, action });
+      const result = await postApi("/api/sessions/update", { token: owner.ownerToken, sessionId: owner.sessionId, action });
       setSession(result);
       setPosition(null);
       latestFix.current = null;
@@ -328,7 +335,9 @@ export function useRadar() {
     changeMode,
     owner,
     viewer,
+    viewerSessionId,
     setViewer,
+    setViewerSessionId,
     session,
     position,
     busy,
