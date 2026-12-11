@@ -9,7 +9,7 @@ O código está no GitHub e os testes automáticos são executados a cada altera
 - Site comercial responsivo PT/EN/ES e apresentação de serviços.
 - Atendente flutuante com chat guiado e IA opcional.
 - CRM privado em `/admin.html`, leads, visitas consentidas, conversas, histórico e funil.
-- D1 com bancos independentes para CRM e prospecção, separados entre preview e produção.
+- Tabelas próprias de prospecção no D1 GestarLink, com ambientes separados de preview e produção.
 - Dashboard comercial privado em `/dashboard`, com filtros de região, funil, análise de nicho por Workers AI, contagem agregada opcional pelo Google Places Aggregate API e prévias temporárias revisáveis.
 - Workflow GitHub Actions em `../.github/workflows/deploy-cloudflare-pages.yml`.
 
@@ -21,9 +21,9 @@ O código está no GitHub e os testes automáticos são executados a cada altera
    - `CLOUDFLARE_ACCOUNT_ID`: identificador da sua conta Cloudflare (não é senha).
    - `GESTARLINK_ADMIN_PASSWORD`: senha exclusiva e forte, com no mínimo 12 caracteres, que você usará em `/dashboard` e `/admin.html`.
    - `GOOGLE_MAPS_API_KEY` (opcional para o painel): chave restrita à Places Aggregate API, com a API habilitada e faturamento ativo no Google Cloud. O painel usa essa chave somente no servidor.
-3. Abra **Actions → GestarLink • Cloudflare Pages → Run workflow**, escolha **preview**. O workflow valida o código, localiza ou cria o D1 separado de preview, aplica o esquema SQL, configura a senha e uma chave aleatória de sessão na Cloudflare e publica na URL de prévia.
+3. Abra **Actions → GestarLink • Cloudflare Pages → Run workflow**, escolha **preview**. O workflow valida o código, localiza o D1 de preview e aplica nele as tabelas próprias de prospecção, aplica o esquema SQL, configura a senha e uma chave aleatória de sessão na Cloudflare e publica na URL de prévia.
 4. Valide `https://preview.gestarlink.pages.dev/`, o chat e o painel. O site oficial não será substituído por um deploy de preview.
-5. Somente depois de validar o funcionamento completo, execute o workflow escolhendo **production**. Ele utiliza um banco D1 diferente.
+5. Somente depois de validar o funcionamento completo, execute o workflow escolhendo **production**. Ele usa o D1 de produção.
 
 Nunca coloque valores secretos no repositório. O workflow não tem gatilho automático para deploy: atualizações de código executam apenas os testes. A implantação é manual para proteger a versão atual.
 

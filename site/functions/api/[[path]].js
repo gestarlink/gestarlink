@@ -139,7 +139,7 @@ export async function onRequest({request:req,env}){
  if(path.startsWith('/api/admin/')){
    if(!await adminAuthorized(req,env))return fail('Não autorizado.',401);
 if(path.startsWith('/api/admin/prospecting/')){
-  const P=env.PROSPECT_DB;
+  const P=env.DB;
   if(!P)return fail('Banco de prospecção não configurado.',503);
   const track=async(prospectId,type,channel,note='')=>P.prepare('INSERT INTO prospect_activity(id,prospect_id,activity_type,channel,note) VALUES(?,?,?,?,?)').bind(uuid(),prospectId,type,channel,clean(note,500)).run();
   const safeContent=value=>{
