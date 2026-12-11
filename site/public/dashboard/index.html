@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#080b13">
+  <title>GestarLink • Radar Comercial</title>
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+  <script src="/dashboard/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="login-shell" id="login-screen">
+    <section class="login-card">
+      <a class="brand" href="/" aria-label="Voltar para GestarLink">
+        <img src="/logo.png" alt="" width="42" height="42">
+        <span>Gestar<span class="brand-accent">Link</span></span>
+      </a>
+      <div class="eyebrow">RADAR COMERCIAL</div>
+      <h1>Entre no seu espaço de prospecção</h1>
+      <p class="muted">Área privada da GestarLink. Use a mesma senha administrativa do painel comercial.</p>
+      <form id="login-form">
+        <label for="password">Senha administrativa</label>
+        <input id="password" name="password" type="password" minlength="12" autocomplete="current-password" required>
+        <button class="button primary wide" type="submit">Entrar no dashboard</button>
+        <p class="form-error" id="login-error" role="alert"></p>
+      </form>
+      <a class="back-link" href="/">Voltar ao site GestarLink</a>
+    </section>
+  </div>
+
+  <div class="app-shell" id="dashboard-app" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="GestarLink">
+        <img src="/logo.png" alt="" width="38" height="38">
+        <span>Gestar<span class="brand-accent">Link</span><small>RADAR COMERCIAL</small></span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação do dashboard">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span>Visão geral</button>
+        <button class="nav-item" data-view="prospects"><span class="nav-icon">⌕</span>Prospectos</button>
+        <button class="nav-item" data-view="drafts"><span class="nav-icon">▤</span>Demonstrações</button>
+        <button class="nav-item" data-view="insights"><span class="nav-icon">⌁</span>Insights de nicho</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="secure-label"><span class="secure-dot"></span>Dashboard privado</div>
+        <a href="/admin.html">Abrir CRM GestarLink</a>
+        <button id="logout-button" type="button">Sair da conta</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">GESTARLINK • INTELIGÊNCIA COMERCIAL</div>
+          <h1 id="page-title">Visão geral</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="data-status"><i></i>Fontes controladas</span>
+          <button class="button secondary" id="refresh-button" type="button">↻ Atualizar</button>
+          <button class="button primary" id="new-prospect-button" type="button">＋ Novo prospecto</button>
+        </div>
+      </header>
+
+      <section class="view" id="view-overview">
+        <div class="welcome-banner">
+          <div>
+            <div class="eyebrow">PROSPECÇÃO ASSISTIDA POR IA</div>
+            <h2>Pesquisa organizada. Abordagem preparada. Decisão humana.</h2>
+            <p>Cadastre negócios com informações autorizadas, filtre por região e nicho e crie uma demonstração original para revisar antes de compartilhar.</p>
+          </div>
+          <div class="banner-orbit" aria-hidden="true"><span>G</span><i></i><b></b></div>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card"><span>Prospectos cadastrados</span><strong id="metric-total">—</strong><small>Na sua base comercial</small></article>
+          <article class="metric-card"><span>Em qualificação</span><strong id="metric-qualified">—</strong><small>Com oportunidade em análise</small></article>
+          <article class="metric-card"><span>Demonstrações criadas</span><strong id="metric-drafts">—</strong><small>Textos originais para revisar</small></article>
+          <article class="metric-card"><span>WhatsApp autorizado</span><strong id="metric-consented">—</strong><small>Consentimento registrado</small></article>
+        </div>
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">PIPELINE</div><h2>Etapas comerciais</h2></div><button class="text-button" data-open-view="prospects">Ver prospectos</button></div>
+            <div id="stage-summary" class="stage-summary"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">COBERTURA</div><h2>Regiões e nichos</h2></div><button class="text-button" data-open-view="insights">Analisar nichos</button></div>
+            <div id="region-summary" class="region-summary"></div>
+          </section>
+        </div>
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">ATIVIDADE RECENTE</div><h2>Últimos prospectos</h2></div><button class="text-button" data-open-view="prospects">Abrir lista</button></div>
+          <div id="recent-prospects"></div>
+        </section>
+        <div class="notice"><strong>Regra de origem:</strong> use dados fornecidos pelo negócio, coletados de forma independente ou licenciados para esse uso. Dados individuais do Google Maps não alimentam o funil, a IA ou as demonstrações.</div>
+      </section>
+
+      <section class="view" id="view-prospects" hidden>
+        <div class="view-intro">
+          <div><div class="eyebrow">BASE COMERCIAL</div><h2>Encontre e organize oportunidades</h2><p>Filtre sua base por estado, município, bairro e nicho. A lista reúne prospectos cadastrados com fontes permitidas.</p></div>
+          <button class="button primary" id="new-prospect-button-2" type="button">＋ Cadastrar negócio</button>
+        </div>
+        <div class="filter-panel">
+          <label class="search-field"><span>⌕</span><input id="filter-search" type="search" placeholder="Buscar nome, nicho ou site"></label>
+          <input id="filter-state" type="text" maxlength="2" placeholder="UF" aria-label="Filtrar por estado">
+          <input id="filter-city" type="text" placeholder="Município" aria-label="Filtrar por município">
+          <input id="filter-niche" type="text" placeholder="Nicho" aria-label="Filtrar por nicho">
+          <select id="filter-stage" aria-label="Filtrar por etapa">
+            <option value="">Todas as etapas</option>
+            <option value="new">Novo</option><option value="qualified">Qualificado</option><option value="contacted">Contatado</option><option value="proposal">Proposta</option><option value="won">Fechado</option><option value="lost">Encerrado</option>
+          </select>
+          <button class="button secondary" id="apply-filters" type="button">Filtrar</button>
+        </div>
+        <section class="panel list-panel"><div id="prospect-list"></div></section>
+      </section>
+
+      <section class="view" id="view-drafts" hidden>
+        <div class="view-intro">
+          <div><div class="eyebrow">PÁGINAS DE DEMONSTRAÇÃO</div><h2>Apresente uma ideia antes da proposta</h2><p>As prévias são demonstrativas, não oficiais, e ficam sob revisão antes de você compartilhar um link temporário.</p></div>
+        </div>
+        <section class="panel"><div id="draft-list"></div></section>
+      </section>
+
+      <section class="view" id="view-insights" hidden>
+        <div class="view-intro">
+          <div><div class="eyebrow">ANÁLISE POR REGIÃO</div><h2>Entenda o mercado e sua base</h2><p>Separe a contagem agregada do Google dos insights de IA feitos somente com registros autorizados da sua base.</p></div>
+        </div>
+        <section class="panel aggregate-panel">
+          <div class="panel-heading aggregate-heading"><div><div class="eyebrow">GOOGLE MAPS • PLACES AGGREGATE API</div><h2>Contagem de negócios por região</h2><p>Consulta apenas a quantidade agregada por categoria. O resultado fica na tela durante esta sessão e não é gravado no banco.</p></div><span class="aggregate-badge">AGREGADO</span></div>
+          <form id="google-insight-form" class="aggregate-form">
+            <label>Place ID da região<input id="google-region-id" name="region_place_id" maxlength="256" required placeholder="Ex.: ChIJ..." autocomplete="off"></label>
+            <label>Categoria<select id="google-place-type" name="included_type" required>
+              <option value="accounting">Contabilidade</option><option value="beauty_salon">Salão de beleza</option><option value="cafe">Café</option><option value="car_repair">Oficina mecânica</option><option value="dentist">Odontologia</option><option value="gym">Academia</option><option value="hair_care">Cabeleireiro</option><option value="lodging">Hospedagem</option><option value="restaurant">Restaurante</option><option value="store">Comércio</option>
+            </select></label>
+            <button class="button primary" id="google-insight-button" type="submit">⌕ Consultar contagem</button>
+          </form>
+          <div class="aggregate-help">Obtenha o Place ID da cidade/região no <a href="https://developers.google.com/maps/documentation/places/web-service/place-id" target="_blank" rel="noopener noreferrer">guia oficial do Google</a>. A chave fica somente no Cloudflare; não será enviada ao navegador.</div>
+          <div id="google-insight-result" class="aggregate-result"><div class="empty-state compact-empty"><span class="empty-icon">⌁</span><h3>Consulta agregada</h3><p>Informe o Place ID de uma região e escolha uma categoria para consultar o total aproximado de locais em operação.</p></div></div>
+        </section>
+        <section class="panel insight-controls">
+          <div class="panel-heading"><div><div class="eyebrow">BASE GESTARLINK • WORKERS AI</div><h2>Oportunidades nos registros autorizados</h2><p>Essa análise não recebe conteúdo nem contagens do Google Maps.</p></div></div>
+          <div class="filter-panel compact">
+            <input id="insight-state" type="text" maxlength="2" placeholder="UF" aria-label="Estado para análise">
+            <input id="insight-city" type="text" placeholder="Município" aria-label="Município para análise">
+            <input id="insight-niche" type="text" placeholder="Nicho" aria-label="Nicho para análise">
+            <button class="button primary" id="analyze-button" type="button">✦ Analisar com IA</button>
+          </div>
+          <div id="insight-result" class="insight-result"><div class="empty-state compact-empty"><span class="empty-icon">⌁</span><h3>Insights sob demanda</h3><p>Escolha uma região ou nicho para gerar uma análise a partir dos registros permitidos da sua base.</p></div></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="modal" id="prospect-dialog">
+    <form id="prospect-form" class="modal-card">
+      <div class="modal-heading"><div><div class="eyebrow">NOVO REGISTRO</div><h2>Cadastrar prospecto</h2></div><button class="icon-button" type="button" data-close="prospect-dialog" aria-label="Fechar">×</button></div>
+      <div class="form-grid">
+        <label>Nome do negócio<input name="company_name" maxlength="140" required placeholder="Ex.: Ateliê Aurora"></label>
+        <label>Nicho<input name="niche" maxlength="80" required placeholder="Ex.: estética, alimentação"></label>
+        <label>Estado (UF)<input name="state" maxlength="2" required placeholder="AC"></label>
+        <label>Município<input name="municipality" maxlength="100" required placeholder="Rio Branco"></label>
+        <label>Bairro<input name="neighborhood" maxlength="100" placeholder="Opcional"></label>
+        <label>Site do negócio<input name="website" type="url" maxlength="240" placeholder="https://"></label>
+        <label>E-mail comercial<input name="email" type="email" maxlength="160" placeholder="contato@empresa.com"></label>
+        <label>Telefone<input name="phone" type="tel" maxlength="40" placeholder="+55 68 ..."></label>
+        <label class="full">Fonte autorizada
+          <select name="source_kind" required><option value="manual">Pesquisa independente</option><option value="business">Informação fornecida pelo negócio</option><option value="licensed">Fonte licenciada para uso comercial</option></select>
+        </label>
+        <label class="full">Notas factuais para a análise<textarea name="notes" maxlength="1200" rows="3" placeholder="Descreva somente informações que você pode usar. Não inclua avaliações copiadas, imagens de terceiros ou dados do Google Maps."></textarea></label>
+      </div>
+      <div class="permission-box">
+        <label class="check-row"><input name="source_confirmed" type="checkbox" required><span>Confirmo que estes dados vieram de fonte autorizada e podem ser analisados para esta demonstração.</span></label>
+        <label class="check-row"><input name="whatsapp_opt_in" type="checkbox"><span>O negócio já autorizou receber mensagens da GestarLink pelo WhatsApp.</span></label>
+        <label class="full">Registro da autorização do WhatsApp<input name="whatsapp_consent_note" maxlength="240" placeholder="Ex.: pedido recebido por e-mail em 11/12/2026"></label>
+      </div>
+      <div class="modal-actions"><p class="form-error" id="prospect-error" role="alert"></p><button class="button secondary" type="button" data-close="prospect-dialog">Cancelar</button><button class="button primary" type="submit">Salvar prospecto</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="modal detail-modal" id="detail-dialog">
+    <div class="modal-card">
+      <div class="modal-heading"><div><div class="eyebrow">OPORTUNIDADE</div><h2 id="detail-title">Detalhes do negócio</h2></div><button class="icon-button" type="button" data-close="detail-dialog" aria-label="Fechar">×</button></div>
+      <div id="detail-content"></div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

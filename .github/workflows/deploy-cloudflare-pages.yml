@@ -90,6 +90,28 @@ jobs:
           fi
           echo "database_id=$DATABASE_ID" >> "$GITHUB_OUTPUT"
           echo "database_name=$DB_NAME" >> "$GITHUB_OUTPUT"
+      - name: Find or create isolated prospecting D1 database
+        id: prospect_database
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ github.event_name == 'push' && 'preview' || inputs.environment }}
+        run: |
+          set -euo pipefail
+          if [ "$DEPLOY_ENV" = "preview" ]; then DB_NAME="gestarlink-prospecting-preview"; else DB_NAME="gestarlink-prospecting"; fi
+          DATABASE_ID="$(npx wrangler d1 list --json | jq -r --arg name "$DB_NAME" '[.[] | select(.name == $name) | .uuid][0] // empty')"
+          if [ -z "$DATABASE_ID" ]; then
+            echo "Creating $DB_NAME"
+            RES="$(curl --fail --silent --show-error \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$(jq -nc --arg name "$DB_NAME" '{name:$name}')" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")"
+            DATABASE_ID="$(printf '%s' "$RES" | jq -er '.result.uuid')"
+          fi
+          echo "database_id=$DATABASE_ID" >> "$GITHUB_OUTPUT"
+          echo "database_name=$DB_NAME" >> "$GITHUB_OUTPUT"
       - name: Download original brand asset
         working-directory: site
         run: |
@@ -101,14 +123,16 @@ jobs:
         env:
           DATABASE_ID: ${{ steps.database.outputs.database_id }}
           DATABASE_NAME: ${{ steps.database.outputs.database_name }}
+          PROSPECT_DATABASE_ID: ${{ steps.prospect_database.outputs.database_id }}
+          PROSPECT_DATABASE_NAME: ${{ steps.prospect_database.outputs.database_name }}
           DEPLOY_ENV: ${{ github.event_name == 'push' && 'preview' || inputs.environment }}
         run: |
           set -euo pipefail
           printf 'name = "gestarlink"\ncompatibility_date = "2026-10-24"\npages_build_output_dir = "./public"\n\n' > wrangler.toml
           if [ "$DEPLOY_ENV" = "preview" ]; then
-            printf '[[env.preview.d1_databases]]\nbinding = "DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n\n[env.preview.ai]\nbinding = "AI"\n' "$DATABASE_NAME" "$DATABASE_ID" >> wrangler.toml
+            printf '[[env.preview.d1_databases]]\nbinding = "DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n\n[[env.preview.d1_databases]]\nbinding = "PROSPECT_DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n\n[env.preview.ai]\nbinding = "AI"\n' "$DATABASE_NAME" "$DATABASE_ID" "$PROSPECT_DATABASE_NAME" "$PROSPECT_DATABASE_ID" >> wrangler.toml
           else
-            printf '[[env.production.d1_databases]]\nbinding = "DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n' "$DATABASE_NAME" "$DATABASE_ID" >> wrangler.toml
+            printf '[[env.production.d1_databases]]\nbinding = "DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n\n[[env.production.d1_databases]]\nbinding = "PROSPECT_DB"\ndatabase_name = "%s"\ndatabase_id = "%s"\n\n[env.production.ai]\nbinding = "AI"\n' "$DATABASE_NAME" "$DATABASE_ID" "$PROSPECT_DATABASE_NAME" "$PROSPECT_DATABASE_ID" >> wrangler.toml
           fi
       - name: Apply database schema
         working-directory: site
@@ -117,17 +141,25 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_NAME: ${{ steps.database.outputs.database_name }}
         run: npx wrangler d1 execute "$DATABASE_NAME" --remote --env "${{ github.event_name == 'push' && 'preview' || inputs.environment }}" --file=./db/schema.sql
+      - name: Apply prospecting database schema
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_NAME: ${{ steps.prospect_database.outputs.database_name }}
+        run: npx wrangler d1 execute "$DATABASE_NAME" --remote --env "${{ github.event_name == 'push' && 'preview' || inputs.environment }}" --file=./db/prospecting_schema.sql
       - name: Set private chat/admin secrets (never commit them)
         working-directory: site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_PASSWORD: ${{ secrets.GESTARLINK_ADMIN_PASSWORD }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           DEPLOY_ENV: ${{ github.event_name == 'push' && 'preview' || inputs.environment }}
         run: |
           set -euo pipefail
           trap 'rm -f .cf-secrets.json' EXIT
-          node -e 'const c=require("node:crypto"),fs=require("node:fs");fs.writeFileSync(".cf-secrets.json",JSON.stringify({ADMIN_PASSWORD:process.env.ADMIN_PASSWORD,SESSION_SECRET:c.randomBytes(48).toString("hex")}));'
+          node -e 'const c=require("node:crypto"),fs=require("node:fs"),s={ADMIN_PASSWORD:process.env.ADMIN_PASSWORD,SESSION_SECRET:c.randomBytes(48).toString("hex")};if(process.env.GOOGLE_MAPS_API_KEY)s.GOOGLE_MAPS_API_KEY=process.env.GOOGLE_MAPS_API_KEY;fs.writeFileSync(".cf-secrets.json",JSON.stringify(s));'
           npx wrangler pages secret bulk .cf-secrets.json --project-name gestarlink --env "$DEPLOY_ENV"
       - name: Deploy only to requested environment
         working-directory: site

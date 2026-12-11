@@ -138,6 +138,151 @@ async function gestarlinkApi({request:req,env}){
  }
  if(path.startsWith('/api/admin/')){
    if(!await adminAuthorized(req,env))return fail('Não autorizado.',401);
+if(path.startsWith('/api/admin/prospecting/')){
+  const P=env.PROSPECT_DB;
+  if(!P)return fail('Banco de prospecção não configurado.',503);
+  const track=async(prospectId,type,channel,note='')=>P.prepare('INSERT INTO prospect_activity(id,prospect_id,activity_type,channel,note) VALUES(?,?,?,?,?)').bind(uuid(),prospectId,type,channel,clean(note,500)).run();
+  const safeContent=value=>{
+    try{return JSON.parse(value||'{}')}catch(_){return {}}
+  };
+  const normalizeDraft=obj=>({
+    headline:clean(obj?.headline,100),
+    subheadline:clean(obj?.subheadline,180),
+    intro:clean(obj?.intro,600),
+    sections:Array.isArray(obj?.sections)?obj.sections.slice(0,4).map(s=>({title:clean(s?.title,70),body:clean(s?.body,420)})).filter(s=>s.title&&s.body):[],
+    cta:clean(obj?.cta,80),
+    email_subject:clean(obj?.email_subject,140),
+    email_body:clean(obj?.email_body,1200),
+    phone_opening:clean(obj?.phone_opening,600),
+    whatsapp_message:clean(obj?.whatsapp_message,800)
+  });
+  if(path==='/api/admin/prospecting/overview'&&method(req,'GET')){
+    const [total,qualified,drafts,consented,stages,regions,recent]=await Promise.all([
+      P.prepare('SELECT COUNT(*) n FROM prospects').first(),
+      P.prepare("SELECT COUNT(*) n FROM prospects WHERE stage IN ('qualified','proposal')").first(),
+      P.prepare('SELECT COUNT(*) n FROM prospect_drafts').first(),
+      P.prepare('SELECT COUNT(*) n FROM prospects WHERE whatsapp_opt_in=1').first(),
+      P.prepare('SELECT stage,COUNT(*) total FROM prospects GROUP BY stage').all(),
+      P.prepare('SELECT municipality,state,niche,COUNT(*) total FROM prospects GROUP BY municipality,state,niche ORDER BY total DESC LIMIT 6').all(),
+      P.prepare('SELECT d.id,d.prospect_id,d.content_json,d.created_at,p.company_name FROM prospect_drafts d JOIN prospects p ON p.id=d.prospect_id ORDER BY d.created_at DESC LIMIT 6').all()
+    ]);
+    const stageCounts=Object.fromEntries((stages.results||[]).map(row=>[row.stage,Number(row.total||0)]));
+    const recentDrafts=(recent.results||[]).map(row=>({id:row.id,prospect_id:row.prospect_id,company_name:row.company_name,headline:clean(safeContent(row.content_json).headline,100),created_at:row.created_at}));
+    const recentProspects=await P.prepare('SELECT * FROM prospects ORDER BY updated_at DESC LIMIT 8').all();
+    return j({total:Number(total?.n||0),qualified:Number(qualified?.n||0),draft_count:Number(drafts?.n||0),whatsapp_authorized:Number(consented?.n||0),stages:stageCounts,regions:regions.results||[],recent_drafts:recentDrafts,recent_prospects:recentProspects.results||[]});
+  }
+  if(path==='/api/admin/prospecting/prospects'&&method(req,'GET')){
+    const clauses=[],args=[];
+    const q=clean(url.searchParams.get('q'),100),stateFilter=clean(url.searchParams.get('state'),2).toUpperCase(),city=clean(url.searchParams.get('municipality'),100),niche=clean(url.searchParams.get('niche'),80),stage=clean(url.searchParams.get('stage'),20);
+    if(q){clauses.push('(company_name LIKE ? OR niche LIKE ? OR municipality LIKE ? OR neighborhood LIKE ? OR website LIKE ?)');const term='%'+q+'%';args.push(term,term,term,term,term);}
+    if(stateFilter){clauses.push('state=?');args.push(stateFilter);}
+    if(city){clauses.push('municipality LIKE ?');args.push('%'+city+'%');}
+    if(niche){clauses.push('niche LIKE ?');args.push('%'+niche+'%');}
+    if(STAGES.has(stage)){clauses.push('stage=?');args.push(stage);}
+    const sql='SELECT * FROM prospects'+(clauses.length?' WHERE '+clauses.join(' AND '):'')+' ORDER BY updated_at DESC LIMIT 300';
+    const result=await P.prepare(sql).bind(...args).all();
+    return j({prospects:result.results||[]});
+  }
+  if(path==='/api/admin/prospecting/prospects'&&method(req,'POST')){
+    const b=await payload(req),name=clean(b.company_name,140),niche=clean(b.niche,80),state=clean(b.state,2).toUpperCase(),municipality=clean(b.municipality,100),source=clean(b.source_kind,30);
+    if(!name||!niche||!state||!municipality)return fail('Preencha nome, nicho, estado e município.');
+    if(!['manual','business','licensed'].includes(source)||b.source_confirmed!==true)return fail('Confirme que a fonte é autorizada para esta finalidade.');
+    const whatsapp=b.whatsapp_opt_in===true,consentNote=clean(b.whatsapp_consent_note,240);
+    if(whatsapp&&consentNote.length<8)return fail('Registre quando e como a autorização pelo WhatsApp foi recebida.');
+    const id=uuid();
+    await P.prepare('INSERT INTO prospects(id,company_name,niche,state,municipality,neighborhood,website,email,phone,notes,source_kind,source_confirmed,whatsapp_opt_in,whatsapp_consent_note,whatsapp_consent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id,name,niche,state,municipality,clean(b.neighborhood,100),clean(b.website,240),clean(b.email,160),clean(b.phone,40),clean(b.notes,1200),source,1,whatsapp?1:0,whatsapp?consentNote:'',whatsapp?new Date().toISOString():'').run();
+    await track(id,'created','dashboard','Prospecto cadastrado manualmente com fonte autorizada.');
+    return j({ok:true,id});
+  }
+  if(path==='/api/admin/prospecting/stage'&&method(req,'POST')){
+    const b=await payload(req),id=clean(b.prospect_id,50),stage=clean(b.stage,20);
+    if(!validId(id)||!STAGES.has(stage))return fail('Etapa inválida.');
+    const result=await P.prepare("UPDATE prospects SET stage=?,updated_at=datetime('now') WHERE id=?").bind(stage,id).run();
+    if(!result.meta?.changes)return fail('Prospecto não encontrado.',404);
+    await track(id,'stage_changed','dashboard','Etapa: '+stage);
+    return j({ok:true});
+  }
+  if(path==='/api/admin/prospecting/consent'&&method(req,'POST')){
+    const b=await payload(req),id=clean(b.prospect_id,50),note=clean(b.consent_note,240);
+    if(!validId(id)||b.whatsapp_opt_in!==true||note.length<8)return fail('Confirme e registre a autorização recebida.');
+    const result=await P.prepare("UPDATE prospects SET whatsapp_opt_in=1,whatsapp_consent_note=?,whatsapp_consent_at=?,updated_at=datetime('now') WHERE id=?").bind(note,new Date().toISOString(),id).run();
+    if(!result.meta?.changes)return fail('Prospecto não encontrado.',404);
+    await track(id,'whatsapp_opt_in','whatsapp',note);
+    return j({ok:true});
+  }
+  if(path==='/api/admin/prospecting/drafts'&&method(req,'GET')){
+    const prospectId=clean(url.searchParams.get('prospect_id'),50),where=prospectId?' WHERE d.prospect_id=?':'',args=prospectId?[prospectId]:[];
+    const result=await P.prepare('SELECT d.id,d.prospect_id,d.content_json,d.model,d.share_expires_at,d.created_at,p.company_name FROM prospect_drafts d JOIN prospects p ON p.id=d.prospect_id'+where+' ORDER BY d.created_at DESC LIMIT 100').bind(...args).all();
+    const drafts=(result.results||[]).map(row=>({id:row.id,prospect_id:row.prospect_id,company_name:row.company_name,content:safeContent(row.content_json),model:row.model,share_expires_at:row.share_expires_at,created_at:row.created_at}));
+    return j({drafts});
+  }
+  if(path==='/api/admin/prospecting/draft'&&method(req,'POST')){
+    const b=await payload(req),id=clean(b.prospect_id,50);
+    if(!validId(id))return fail('Prospecto inválido.');
+    if(!env.AI)return fail('Workers AI ainda não está vinculado a este ambiente.',503);
+    const prospect=await P.prepare('SELECT * FROM prospects WHERE id=?').bind(id).first();
+    if(!prospect)return fail('Prospecto não encontrado.',404);
+    if(prospect.source_confirmed!==1||!['manual','business','licensed'].includes(prospect.source_kind))return fail('A fonte não está confirmada para esta demonstração.',403);
+    const facts={business:prospect.company_name,niche:prospect.niche,municipality:prospect.municipality,state:prospect.state,neighborhood:prospect.neighborhood,website:prospect.website,notes:prospect.notes};
+    const system='Você apoia a equipe comercial da GestarLink. Crie uma demonstração original e claramente não oficial para um potencial cliente. Use apenas os fatos do objeto JSON recebido. Não invente preços, horários, endereço, avaliações, certificações, resultados, serviços específicos ou depoimentos. Não copie textos de terceiros, avaliações ou conteúdo do Google Maps. Se faltarem fatos, escreva de forma genérica. Responda SOMENTE JSON válido com as chaves: headline, subheadline, intro, sections (array de até 3 itens com title e body), cta, email_subject, email_body, phone_opening, whatsapp_message. Texto em português brasileiro, claro e profissional. O e-mail e a abertura de ligação devem se identificar como GestarLink e pedir autorização para apresentar a demonstração. A mensagem de WhatsApp será exibida apenas quando houver consentimento registrado.';
+    const response=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8',{messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}],max_tokens:900,temperature:0.45});
+    const raw=String(response?.response||''),start=raw.indexOf('{'),end=raw.lastIndexOf('}');
+    if(start<0||end<=start)return fail('A IA não retornou uma demonstração válida. Tente novamente.',502);
+    let generated;try{generated=normalizeDraft(JSON.parse(raw.slice(start,end+1)));}catch(_){return fail('A IA não retornou um JSON válido. Tente novamente.',502);}
+    if(!generated.headline||!generated.intro)return fail('A resposta da IA veio incompleta. Tente gerar novamente.',502);
+    const draftId=uuid(),model='@cf/meta/llama-3.1-8b-instruct-fp8';
+    await P.prepare('INSERT INTO prospect_drafts(id,prospect_id,content_json,model) VALUES(?,?,?,?)').bind(draftId,id,JSON.stringify(generated),model).run();
+    await track(id,'demo_created','workers_ai','Demonstração criada para revisão.');
+    return j({draft:{id:draftId,prospect_id:id,company_name:prospect.company_name,content:generated,model:model,created_at:new Date().toISOString()}});
+  }
+  if(path==='/api/admin/prospecting/share'&&method(req,'POST')){
+    const b=await payload(req),draftId=clean(b.draft_id,50);
+    if(!validId(draftId)||b.confirmed_authorized!==true)return fail('Revise o material e confirme que pode compartilhá-lo.');
+    const row=await P.prepare('SELECT id,prospect_id FROM prospect_drafts WHERE id=?').bind(draftId).first();
+    if(!row)return fail('Demonstração não encontrada.',404);
+    const bytes=crypto.getRandomValues(new Uint8Array(32));
+    const token=btoa(Array.from(bytes,n=>String.fromCharCode(n)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+    const hash=Array.from(new Uint8Array(digest)).map(n=>n.toString(16).padStart(2,'0')).join('');
+    const expires=new Date(Date.now()+7*24*60*60*1000).toISOString();
+    await P.prepare('UPDATE prospect_drafts SET share_token_hash=?,share_expires_at=? WHERE id=?').bind(hash,expires,draftId).run();
+    await track(row.prospect_id,'demo_shared','link','Link temporário de demonstração criado.');
+    return j({ok:true,share_url:new URL('/demo/'+token,req.url).toString(),expires_at:expires});
+  }
+  if(path==='/api/admin/prospecting/google-market'&&method(req,'POST')){
+    if(!env.GOOGLE_MAPS_API_KEY)return fail('A chave GOOGLE_MAPS_API_KEY não está configurada no Cloudflare.',503);
+    if(!await withinRateLimit(req,env,'places-aggregate',20,60000))return fail('Limite de consultas atingido. Aguarde um minuto.',429);
+    const b=await payload(req),regionId=clean(b.region_place_id,256).replace(/^places\//,'').trim(),includedType=clean(b.included_type,80).toLowerCase();
+    if(!/^[A-Za-z0-9_-]{10,256}$/.test(regionId))return fail('Informe um Place ID válido para a região.',400);
+    if(!/^[a-z][a-z0-9_]{0,63}$/.test(includedType))return fail('Selecione uma categoria válida.',400);
+    const upstream=await fetch('https://areainsights.googleapis.com/v1:computeInsights',{method:'POST',headers:{'X-Goog-Api-Key':env.GOOGLE_MAPS_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({insights:['INSIGHT_COUNT'],filter:{locationFilter:{region:{place:`places/${regionId}`}},typeFilter:{includedTypes:[includedType]},operatingStatus:['OPERATING_STATUS_OPERATIONAL']}})});
+    if(!upstream.ok)return fail('A consulta agregada do Google Maps falhou. Verifique se a Places Aggregate API está habilitada e faturável.',502);
+    const data=await upstream.json(),count=String(data.count||'0');
+    return j({count,region_place_id:regionId,included_type:includedType,source:'Google Maps Platform • Places Aggregate API',retrieved_at:new Date().toISOString(),stored:false});
+  }
+  if(path==='/api/admin/prospecting/insight'&&method(req,'POST')){
+    const b=await payload(req),stateFilter=clean(b.state,2).toUpperCase(),municipality=clean(b.municipality,100),niche=clean(b.niche,80);
+    const clauses=['source_confirmed=1'],args=[];
+    if(stateFilter){clauses.push('state=?');args.push(stateFilter);}
+    if(municipality){clauses.push('municipality LIKE ?');args.push('%'+municipality+'%');}
+    if(niche){clauses.push('niche LIKE ?');args.push('%'+niche+'%');}
+    const rows=await P.prepare('SELECT company_name,niche,state,municipality,neighborhood,website,notes,stage FROM prospects WHERE '+clauses.join(' AND ')+' ORDER BY updated_at DESC LIMIT 30').bind(...args).all();
+    const sample=rows.results||[];
+    if(!sample.length)return fail('Não há registros correspondentes na base para analisar.',422);
+    if(!env.AI)return fail('Workers AI ainda não está vinculado a este ambiente.',503);
+    const prompt='Analise apenas a amostra JSON de prospectos registrada pela equipe, sem buscar ou presumir dados externos. A amostra pode ser pequena e não representa o mercado inteiro. Não identifique atributos pessoais. Retorne somente JSON válido com headline, analysis, opportunities e next_step, em português brasileiro, com recomendações cautelosas e práticas.';
+    const response=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8',{messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(sample)}],max_tokens:650,temperature:0.35});
+    const raw=String(response?.response||''),start=raw.indexOf('{'),end=raw.lastIndexOf('}');
+    if(start<0||end<=start)return fail('A IA não retornou um insight válido.',502);
+    let insight;try{insight=JSON.parse(raw.slice(start,end+1));}catch(_){return fail('A IA não retornou um JSON válido.',502);}
+    insight={headline:clean(insight.headline,120),analysis:clean(insight.analysis,1400),opportunities:clean(insight.opportunities,900),next_step:clean(insight.next_step,600)};
+    const insightId=uuid(),model='@cf/meta/llama-3.1-8b-instruct-fp8';
+    await P.prepare('INSERT INTO prospecting_insights(id,state,municipality,niche,sample_size,insight_json,model) VALUES(?,?,?,?,?,?,?)').bind(insightId,stateFilter,municipality,niche,sample.length,JSON.stringify(insight),model).run();
+    return j({insight:insight,sample_size:sample.length,region_label:[municipality,stateFilter].filter(Boolean).join(', ')||niche||'Base filtrada'});
+  }
+}
+
    if(path==='/api/admin/presence'&&method(req,'POST')){
       const b=await payload(req),online=b.online===true,until=online?Date.now()+75000:0;
       await env.DB.prepare("INSERT INTO settings(key,value) VALUES('human_until',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(until)).run();
@@ -185,9 +330,30 @@ async function gestarlinkApi({request:req,env}){
 
 // Cloudflare Pages Advanced Mode for drag-and-drop uploads.
 // The ASSETS binding is provided by Pages automatically.
+async function serveProspectDemo(request,env){
+  if(request.method!=='GET')return new Response('Method not allowed',{status:405});
+  const P=env.PROSPECT_DB;
+  if(!P)return new Response('Demonstração indisponível',{status:503});
+  const token=new URL(request.url).pathname.slice('/demo/'.length).split('/')[0];
+  if(!/^[A-Za-z0-9_-]{40,50}$/.test(token))return new Response('Demonstração não encontrada',{status:404});
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+  const hash=Array.from(new Uint8Array(digest)).map(n=>n.toString(16).padStart(2,'0')).join('');
+  const row=await P.prepare('SELECT d.content_json,d.share_expires_at,p.company_name,p.niche FROM prospect_drafts d JOIN prospects p ON p.id=d.prospect_id WHERE d.share_token_hash=? AND d.share_expires_at>?').bind(hash,new Date().toISOString()).first();
+  if(!row)return new Response('Este link expirou ou foi substituído.',{status:404,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
+  let content={};try{content=JSON.parse(row.content_json||'{}')}catch(_){}
+  const esc=value=>String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const sections=Array.isArray(content.sections)?content.sections.slice(0,4).map(section=>'<section class="feature"><span>GESTARLINK • CONCEITO</span><h2>'+esc(section.title)+'</h2><p>'+esc(section.body)+'</p></section>').join(''):'';
+  const title=esc(content.headline||row.company_name);
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+title+' • conceito de página</title><style>'+
+    ':root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#080b13;color:#edf4ff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#1b2850 0,transparent 40%),#080b13;line-height:1.6}.top{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:18px max(22px,calc((100% - 1120px)/2));border-bottom:1px solid #29364c;background:#080b13c9}.brand{font-weight:800;letter-spacing:-.5px}.brand b{color:#80a0ff}.tag{font-size:10px;color:#a8b7ce;border:1px solid #34435e;border-radius:30px;padding:6px 10px}.demo{max-width:1120px;margin:auto;padding:16px 22px;color:#f2d69a;font-size:11px}.hero{max-width:1120px;margin:38px auto 28px;padding:60px 44px;border:1px solid #34496d;border-radius:24px;background:linear-gradient(125deg,#111e35,#1b2445 67%,#2d214d);position:relative;overflow:hidden}.label{letter-spacing:2px;font-weight:800;color:#6cd6e5;font-size:10px}.hero h1{font-size:clamp(34px,6vw,62px);line-height:1.07;letter-spacing:-2px;max-width:780px;margin:13px 0}.hero p{max-width:680px;color:#b8c7dd;font-size:16px}.cta{display:inline-block;margin-top:13px;padding:12px 20px;border-radius:30px;background:linear-gradient(110deg,#0ccfe0,#5083fc,#9758ed);font-size:12px;font-weight:800;color:#fff}.features{max-width:1120px;margin:0 auto 60px;padding:0 22px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.feature{padding:22px;border:1px solid #29374d;border-radius:17px;background:#101725}.feature span{font-size:9px;letter-spacing:1.5px;color:#6bc8df}.feature h2{font-size:18px;letter-spacing:-.5px;margin:9px 0}.feature p{font-size:12px;color:#aebbd0}.footer{border-top:1px solid #263247;padding:20px;text-align:center;color:#788ba6;font-size:10px}.footer strong{display:block;color:#9cb0cc;font-size:12px;margin-bottom:3px}@media(max-width:700px){.top{padding:15px 17px}.hero{margin:22px 14px;padding:35px 24px}.hero p{font-size:14px}.features{grid-template-columns:1fr;padding:0 14px}.tag{font-size:9px}.demo{padding:12px 16px}}'+
+    '</style></head><body><header class="top"><div class="brand">Gestar<b>Link</b> <span style="font-weight:500;color:#8d9db7">/ conceito</span></div><span class="tag">PRÉVIA DEMONSTRATIVA • NÃO É O SITE OFICIAL</span></header><div class="demo">ESTUDO VISUAL PARA '+esc(row.company_name)+' · NICHO: '+esc(row.niche)+' · LINK TEMPORÁRIO</div><main><section class="hero"><div class="label">CONCEITO DE PRESENÇA DIGITAL</div><h1>'+title+'</h1><strong>'+esc(content.subheadline||'Uma proposta inicial para apresentar o negócio com clareza.')+'</strong><p>'+esc(content.intro||'Este rascunho é uma demonstração privada e precisa de revisão e aprovação do negócio.')+'</p><span class="cta">'+esc(content.cta||'Conheça a proposta')+'</span></section><div class="features">'+sections+'</div></main><footer class="footer"><strong>Proposta demonstrativa da GestarLink</strong>Este material é um conceito privado, temporário e não representa uma página oficial do negócio. A publicação final depende da aprovação do responsável.</footer></body></html>';
+  return new Response(html,{status:200,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store, max-age=0','x-robots-tag':'noindex, nofollow','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
+}
+
 export default {
   async fetch(request, env, context) {
     const path = new URL(request.url).pathname;
+    if(path.startsWith('/demo/'))return serveProspectDemo(request,env);
     if (path === '/api' || path.startsWith('/api/')) {
       return gestarlinkApi({request, env, context});
     }
