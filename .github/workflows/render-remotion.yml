@@ -1,0 +1,28 @@
+name: Hub - Remotion Render
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'hub/remotion/**'
+      - '.github/workflows/render-remotion.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: hub/remotion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npx remotion render src/index.tsx WMT out/wmt.mp4 --codec=h264 --concurrency=2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wmt-logo-animation
+          path: hub/remotion/out/wmt.mp4
+          if-no-files-found: error
