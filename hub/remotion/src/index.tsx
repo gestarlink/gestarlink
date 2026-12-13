@@ -1,0 +1,10 @@
+import React from 'react';
+import {AbsoluteFill,Composition,registerRoot,useCurrentFrame,interpolate,Easing} from 'remotion';
+const WMT=()=>{const f=useCurrentFrame();const p=(a:number,b:number)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:Easing.inOut(Easing.cubic)});return <AbsoluteFill style={{background:'radial-gradient(ellipse at center,#152c49,#03070e 75%)',justifyContent:'center',alignItems:'center'}}>
+<svg width="880" height="880" viewBox="0 0 1248 1248" style={{transform:'scale('+(.88+.12*p(0,500))+')'}}>
+<defs><path id="top" d="M 150 610 A 474 474 0 0 1 1098 610"/><path id="bottom" d="M 125 635 A 499 499 0 0 0 1123 635"/><linearGradient id="blue" x2="0" y2="1"><stop stopColor="#1262c4"/><stop offset="1" stopColor="#052c70"/></linearGradient></defs>
+<g opacity={p(280,440)}><circle cx="624" cy="600" r="570" fill="#061c38" stroke="#b9bdc5" strokeWidth="12"/><circle cx="624" cy="600" r="438" fill="#f5f5f5"/></g>
+<g fill="none" stroke="#b7bdc6" strokeWidth="13" opacity={p(30,120)} strokeDasharray="2700" strokeDashoffset={2700*(1-p(30,220))}><circle cx="624" cy="600" r="400"/><ellipse cx="624" cy="600" rx="220" ry="400"/><path d="M624 200V1000 M224 600H1024 M345 310 Q624 380 903 310 M345 890 Q624 810 903 890"/></g>
+<g opacity={p(190,310)}><circle cx="451" cy="469" r="52" fill="url(#blue)"/><path d="M435 697 C340 690 365 585 455 550 L977 366 L545 630 Q455 665 435 697Z" fill="url(#blue)"/><path d="M374 947 Q456 824 487 704 Q570 587 774 564 Q640 636 564 755 Q482 883 374 947Z" fill="#d5091e"/></g>
+<g fill="white" fontFamily="Arial,sans-serif" fontWeight="bold" fontSize="77" letterSpacing="7" opacity={p(370,480)}><text><textPath href="#top" startOffset="50%" textAnchor="middle">WORLD MUSA TAEKWONDO</textPath></text><text><textPath href="#bottom" startOffset="50%" textAnchor="middle">W.M.T - BRASIL</textPath></text></g></svg></AbsoluteFill>};
+registerRoot(()=> <Composition id="WMT" component={WMT} durationInFrames={600} fps={60} width={1920} height={1080}/>);
