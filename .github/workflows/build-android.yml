@@ -37,8 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp hub/mobile/app/build/outputs/apk/debug/app-debug.apk GestarLink-Hub.apk
-          if gh release view hub-mobile-v0.2 >/dev/null 2>&1; then
-            gh release upload hub-mobile-v0.2 GestarLink-Hub.apk --clobber
+          if gh release view hub-mobile-v0.3 >/dev/null 2>&1; then
+            gh release upload hub-mobile-v0.3 GestarLink-Hub.apk --clobber
           else
-            gh release create hub-mobile-v0.2 GestarLink-Hub.apk --target "$GITHUB_SHA" --title "GestarLink Hub Mobile v0.2" --notes "Experimental Android debug build. Authentication and device testing pending." --prerelease
+            gh release create hub-mobile-v0.3 GestarLink-Hub.apk --target "$GITHUB_SHA" --title "GestarLink Hub Mobile v0.3" --notes "Experimental Android debug build. Authentication and device testing pending." --prerelease
           fi
