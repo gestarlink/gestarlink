@@ -6,7 +6,7 @@ on:
       - 'hub/remotion/**'
       - '.github/workflows/render-remotion.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -26,3 +26,12 @@ jobs:
           name: wmt-logo-animation
           path: hub/remotion/out/wmt.mp4
           if-no-files-found: error
+      - name: Publish video
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view hub-remotion-demo >/dev/null 2>&1; then
+            gh release upload hub-remotion-demo out/wmt.mp4 --clobber
+          else
+            gh release create hub-remotion-demo out/wmt.mp4 --title "Hub Remotion Demo" --notes "WMT animation prototype" --prerelease
+          fi
