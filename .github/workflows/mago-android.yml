@@ -1,0 +1,22 @@
+name: Mago do Tempo Android
+on:
+  push:
+    branches: [feature/mago-do-tempo]
+    paths: ['mago-do-tempo/android/**', '.github/workflows/mago-android.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: hashFiles('mago-do-tempo/android/build.sh') != ''
+        run: bash build.sh
+        working-directory: mago-do-tempo/android
+      - if: hashFiles('mago-do-tempo/android/build.sh') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: mago-android
+          path: mago-do-tempo/android/out/
